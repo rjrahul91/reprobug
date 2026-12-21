@@ -1,0 +1,45 @@
+{
+  "name": "reprobug",
+  "version": "0.1.0-alpha.0",
+  "private": true,
+  "description": "Open-source, privacy-first bug reporting and session replay platform.",
+  "license": "MIT",
+  "packageManager": "pnpm@9.15.4",
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:e2e": "playwright test",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,mjs,json,md,css,yml,yaml}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,mjs,json,md,css,yml,yaml}\"",
+    "db:generate": "pnpm --filter @reprobug/api db:generate",
+    "db:migrate": "pnpm --filter @reprobug/api db:migrate",
+    "db:seed": "pnpm --filter @reprobug/api db:seed",
+    "clean": "turbo run clean && rm -rf node_modules"
+  },
+  "pnpm": {
+    "overrides": {
+      "postcss": ">=8.5.12",
+      "sharp": ">=0.35.0",
+      "effect": "^3.22.1"
+    }
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^22.10.0",
+    "prettier": "^3.4.2",
+    "turbo": "^2.3.3",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  },
+  "dependencies": {
+    "@neon/config": "^1.18.1",
+    "@neon/env": "^2.1.30"
+  }
+}

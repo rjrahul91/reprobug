@@ -1,0 +1,421 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
+}
+
+enum UserRole {
+  INSTANCE_ADMIN
+  PROJECT_OWNER
+  MAINTAINER
+  DEVELOPER
+  VIEWER
+}
+
+enum IssueStatus {
+  OPEN
+  IN_PROGRESS
+  NEEDS_INFO
+  RESOLVED
+  CLOSED
+  IGNORED
+}
+
+enum IssueSeverity {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         UserRole @default(DEVELOPER)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  sessions        Session[]
+  teamMemberships TeamMembership[]
+  projectMembers  ProjectMember[]
+  comments        IssueComment[]
+  assignments     Assignment[]
+  notifications   Notification[]
+  auditLogs       AuditLog[]
+}
+
+model Session {
+  id        String   @id @default(uuid())
+  tokenHash String   @unique
+  userId    String
+  userAgent String?
+  ipAddress String?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Team {
+  id        String   @id @default(uuid())
+  name      String
+  slug      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  memberships TeamMembership[]
+  projects    Project[]
+}
+
+model TeamMembership {
+  id        String   @id @default(uuid())
+  teamId    String
+  userId    String
+  role      UserRole @default(DEVELOPER)
+  createdAt DateTime @default(now())
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, userId])
+}
+
+model Project {
+  id          String   @id @default(uuid())
+  teamId      String?
+  name        String
+  slug        String   @unique
+  description String?
+  isDemo      Boolean  @default(false)
+  archived    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  team              Team?             @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  members           ProjectMember[]
+  allowedOrigins    AllowedOrigin[]
+  ingestionKeys     IngestionKey[]
+  settings          ProjectSetting?
+  retentionSettings RetentionSetting?
+  bugReports        BugReport[]
+  replaySessions    ReplaySession[]
+  integrations      Integration[]
+  notifications     Notification[]
+  auditLogs         AuditLog[]
+}
+
+model ProjectMember {
+  id        String   @id @default(uuid())
+  projectId String
+  userId    String
+  role      UserRole @default(DEVELOPER)
+  createdAt DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@index([userId])
+}
+
+model AllowedOrigin {
+  id        String   @id @default(uuid())
+  projectId String
+  origin    String
+  createdAt DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, origin])
+}
+
+model IngestionKey {
+  id        String    @id @default(uuid())
+  projectId String
+  label     String    @default("Default Public Key")
+  keyPrefix String
+  keyHash   String    @unique
+  active    Boolean   @default(true)
+  lastUsed  DateTime?
+  createdAt DateTime  @default(now())
+  revokedAt DateTime?
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+}
+
+model ProjectSetting {
+  id                     String   @id @default(uuid())
+  projectId              String   @unique
+  widgetTheme            String   @default("dark")
+  widgetPosition         String   @default("bottom-right")
+  widgetAccentColor      String   @default("#8B5CF6")
+  widgetButtonLabel      String   @default("Report Bug")
+  captureErrors          Boolean  @default(true)
+  captureNetwork         Boolean  @default(true)
+  captureActions         Boolean  @default(true)
+  enableReplay           Boolean  @default(false)
+  enableScreenshot       Boolean  @default(true)
+  maskSensitiveData      Boolean  @default(true)
+  slowRequestThresholdMs Int      @default(3000)
+  updatedAt              DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model RetentionSetting {
+  id             String   @id @default(uuid())
+  projectId      String   @unique
+  reportDays     Int      @default(30)
+  replayDays     Int      @default(14)
+  attachmentDays Int      @default(30)
+  updatedAt      DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model BugReport {
+  id               String        @id @default(uuid())
+  projectId        String
+  idempotencyKey   String?
+  fingerprint      String?
+  title            String
+  description      String
+  expectedBehavior String?
+  stepsToReproduce String?
+  contactEmail     String?
+  status           IssueStatus   @default(OPEN)
+  severity         IssueSeverity @default(MEDIUM)
+  pageUrl          String?
+  release          String?
+  browser          String?
+  browserVersion   String?
+  os               String?
+  device           String        @default("unknown")
+  viewportWidth    Int?
+  viewportHeight   Int?
+  occurrenceCount  Int           @default(1)
+  firstSeenAt      DateTime      @default(now())
+  lastSeenAt       DateTime      @default(now())
+  githubIssueUrl   String?
+  githubIssueNum   Int?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  project         Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  errors          ErrorOccurrence[]
+  networkEvents   NetworkEvent[]
+  actionEvents    ActionEvent[]
+  replaySession   ReplaySession?
+  attachments     Attachment[]
+  comments        IssueComment[]
+  tags            IssueTag[]
+  assignments     Assignment[]
+  consentRecords  ConsentRecord[]
+
+  @@unique([projectId, idempotencyKey])
+  @@index([projectId, status])
+  @@index([projectId, severity])
+  @@index([projectId, fingerprint])
+  @@index([projectId, createdAt])
+}
+
+model ErrorOccurrence {
+  id          String   @id @default(uuid())
+  bugReportId String
+  fingerprint String
+  name        String
+  message     String
+  stack       String?
+  sourceFile  String?
+  line        Int?
+  column      Int?
+  url         String?
+  release     String?
+  occurredAt  DateTime @default(now())
+
+  bugReport BugReport @relation(fields: [bugReportId], references: [id], onDelete: Cascade)
+
+  @@index([bugReportId])
+  @@index([fingerprint])
+}
+
+model NetworkEvent {
+  id              String   @id @default(uuid())
+  bugReportId     String
+  method          String
+  url             String
+  status          Int?
+  durationMs      Float
+  failureCategory String
+  errorMessage    String?
+  occurredAt      DateTime @default(now())
+
+  bugReport BugReport @relation(fields: [bugReportId], references: [id], onDelete: Cascade)
+
+  @@index([bugReportId])
+}
+
+model ActionEvent {
+  id          String   @id @default(uuid())
+  bugReportId String
+  type        String
+  label       String
+  target      String?
+  url         String?
+  metadata    Json?
+  occurredAt  DateTime @default(now())
+
+  bugReport BugReport @relation(fields: [bugReportId], references: [id], onDelete: Cascade)
+
+  @@index([bugReportId])
+}
+
+model ReplaySession {
+  id             String   @id @default(uuid())
+  projectId      String
+  bugReportId    String?  @unique
+  sessionKey     String   @unique
+  storageKey     String
+  eventCount     Int      @default(0)
+  durationMs     Int      @default(0)
+  viewportWidth  Int?
+  viewportHeight Int?
+  pageUrl        String?
+  consentGranted Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  bugReport BugReport? @relation(fields: [bugReportId], references: [id], onDelete: SetNull)
+
+  @@index([projectId, createdAt])
+}
+
+model Attachment {
+  id          String   @id @default(uuid())
+  bugReportId String
+  kind        String   @default("screenshot")
+  storageKey  String
+  mimeType    String
+  sizeBytes   Int
+  width       Int?
+  height      Int?
+  createdAt   DateTime @default(now())
+
+  bugReport BugReport @relation(fields: [bugReportId], references: [id], onDelete: Cascade)
+
+  @@index([bugReportId])
+}
+
+model IssueComment {
+  id          String   @id @default(uuid())
+  bugReportId String
+  authorId    String
+  body        String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  bugReport BugReport @relation(fields: [bugReportId], references: [id], onDelete: Cascade)
+  author    User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([bugReportId])
+}
+
+model IssueTag {
+  id          String @id @default(uuid())
+  bugReportId String
+  name        String
+
+  bugReport BugReport @relation(fields: [bugReportId], references: [id], onDelete: Cascade)
+
+  @@unique([bugReportId, name])
+}
+
+model Assignment {
+  id          String   @id @default(uuid())
+  bugReportId String
+  userId      String
+  createdAt   DateTime @default(now())
+
+  bugReport BugReport @relation(fields: [bugReportId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([bugReportId, userId])
+  @@index([userId])
+}
+
+model Integration {
+  id              String   @id @default(uuid())
+  projectId       String
+  provider        String
+  enabled         Boolean  @default(false)
+  configJson      Json     @default("{}")
+  encryptedSecret String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, provider])
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String?
+  projectId String?
+  type      String
+  title     String
+  message   String
+  read      Boolean  @default(false)
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  user    User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read])
+  @@index([createdAt])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  projectId String?
+  action    String
+  target    String?
+  ipAddress String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  user    User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([projectId, createdAt])
+}
+
+model ConsentRecord {
+  id             String   @id @default(uuid())
+  bugReportId    String
+  diagnostics    Boolean  @default(false)
+  errorCapture   Boolean  @default(false)
+  networkCapture Boolean  @default(false)
+  actionTimeline Boolean  @default(false)
+  sessionReplay  Boolean  @default(false)
+  screenshot     Boolean  @default(false)
+  recordedAt     DateTime @default(now())
+
+  bugReport BugReport @relation(fields: [bugReportId], references: [id], onDelete: Cascade)
+
+  @@index([bugReportId])
+}

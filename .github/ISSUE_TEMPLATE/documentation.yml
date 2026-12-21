@@ -1,0 +1,16 @@
+name: Documentation Issue
+description: Report missing, unclear, or outdated documentation
+labels: ["documentation"]
+body:
+  - type: input
+    id: page
+    attributes:
+      label: Affected doc path or URL
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What should be improved?
+    validations:
+      required: true

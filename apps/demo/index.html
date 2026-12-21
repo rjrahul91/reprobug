@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ReproBug Demo Storefront (Synthetic Evaluation)</title>
+    <style>
+      :root { color-scheme: dark; }
+      body {
+        margin: 0; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: #0b1120; color: #f8fafc; line-height: 1.5;
+      }
+      .wrap { max-width: 920px; margin: 0 auto; padding: 32px 20px 96px; }
+      .banner {
+        border: 1px solid rgba(245, 158, 11, 0.35); background: rgba(245, 158, 11, 0.12);
+        color: #fcd34d; border-radius: 10px; padding: 10px 14px; font-size: 13px; margin-bottom: 24px;
+      }
+      h1 { margin: 0 0 8px; font-size: 28px; }
+      .muted { color: #94a3b8; font-size: 14px; margin-top: 0; }
+      .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); margin-top: 24px; }
+      .card { background: #151d2e; border: 1px solid #243044; border-radius: 12px; padding: 18px; }
+      .card h2 { font-size: 15px; margin: 0 0 6px; }
+      .card p { font-size: 13px; color: #94a3b8; margin: 0 0 12px; }
+      button {
+        background: #8b5cf6; color: #fff; border: none; border-radius: 8px;
+        padding: 9px 14px; font-size: 13px; font-weight: 600; cursor: pointer;
+      }
+      button.secondary { background: #1e293b; border: 1px solid #334155; }
+      button.danger { background: #dc2626; }
+      input {
+        width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px;
+        border: 1px solid #334155; background: #0f172a; color: #f8fafc; font-size: 13px; margin-bottom: 8px;
+      }
+      #log {
+        margin-top: 24px; background: #111827; border: 1px solid #243044; border-radius: 10px;
+        padding: 14px; font-family: "JetBrains Mono", monospace; font-size: 12px; color: #a78bfa;
+        min-height: 70px; white-space: pre-wrap;
+      }
+      .clip-box { width: 420px; max-width: none; background: #312e81; padding: 8px; border-radius: 6px; font-size: 12px; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="banner">
+        <strong>Synthetic Demo Environment:</strong> Errors and requests below are intentionally triggered to evaluate ReproBug. No real customer data is used.
+      </div>
+      <h1>ReproBug Interactive Demo</h1>
+      <p class="muted">
+        Trigger errors, network failures, or test privacy masking, then click the floating <strong>Report Bug</strong> widget in the bottom-right corner.
+      </p>
+
+      <div class="card" style="margin-top: 16px;">
+        <h2>SDK Connection</h2>
+        <p>Enter your local project credentials to send reports directly to your ReproBug API.</p>
+        <div class="grid" style="margin-top: 0;">
+          <input id="cfg-endpoint" value="http://localhost:4000" placeholder="API Endpoint" />
+          <input id="cfg-project" placeholder="Project ID" />
+          <input id="cfg-key" placeholder="Public Ingestion Key" />
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button id="btn-init">Initialize / Reconnect SDK</button>
+          <button class="secondary" id="btn-open-widget">Open Widget</button>
+          <label style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:#cbd5e1;">
+            <input type="checkbox" id="chk-replay" style="width:auto; margin:0;" />
+            Enable consent-based session replay
+          </label>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="card">
+          <h2>Working Button</h2>
+          <p>Demonstrates normal privacy-safe click action capture.</p>
+          <button class="secondary" id="btn-ok">Add Item to Cart</button>
+        </div>
+        <div class="card">
+          <h2>Broken Checkout Button</h2>
+          <p>Intentionally throws a TypeError for error fingerprinting.</p>
+          <button class="danger" id="btn-broken">Trigger JS Error</button>
+        </div>
+        <div class="card">
+          <h2>Failed API Request</h2>
+          <p>Simulates a failing fetch request captured without leaking secrets.</p>
+          <button class="secondary" id="btn-net-fail">Trigger 404/500 Fetch</button>
+        </div>
+        <div class="card">
+          <h2>Slow API Request</h2>
+          <p>Simulates a delayed request exceeding the slow threshold.</p>
+          <button class="secondary" id="btn-net-slow">Trigger Slow Request</button>
+        </div>
+        <div class="card">
+          <h2>Privacy &amp; Masking Test</h2>
+          <p>Fields below are masked or blocked automatically.</p>
+          <input type="password" value="super-secret-password" aria-label="Password demo field" />
+          <input data-reprobug-mask value="Sensitive note masked" aria-label="Masked note field" />
+          <div data-reprobug-block style="font-size:12px; color:#f87171;">[data-reprobug-block] Secret internal account balance: $99,999</div>
+        </div>
+        <div class="card" style="overflow:auto;">
+          <h2>Mobile Overflow Demo</h2>
+          <p>Fixed-width box that illustrates a responsive layout bug on narrow screens.</p>
+          <div class="clip-box">This 420px element intentionally overflows 390px mobile viewports.</div>
+        </div>
+      </div>
+
+      <div id="log">Ready. Initialize SDK or interact with buttons above.</div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

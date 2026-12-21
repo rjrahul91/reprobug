@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="72" viewBox="0 0 320 72" fill="none">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8B5CF6"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="64" height="64" rx="16" fill="url(#g)"/>
+  <rect x="24" y="22" width="24" height="30" rx="12" fill="#0B1120" fill-opacity="0.94"/>
+  <path d="M29 22L25 16M43 22L47 16" stroke="#F8FAFC" stroke-width="3" stroke-linecap="round"/>
+  <path d="M24 33H17M24 43H18M48 33H55M48 43H54" stroke="#F8FAFC" stroke-width="3" stroke-linecap="round"/>
+  <path d="M33 30.5L43.5 37L33 43.5V30.5Z" fill="#A78BFA"/>
+  <text x="86" y="47" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="36" font-weight="800" fill="#0F172A" letter-spacing="-0.03em">Repro<tspan fill="#7C3AED">Bug</tspan></text>
+</svg>

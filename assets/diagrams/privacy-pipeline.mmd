@@ -1,0 +1,9 @@
+flowchart TD
+  Raw["Raw Browser Telemetry\n(Error / Network / Action / Report)"] --> Consent{"Explicit Consent\nGranted?"}
+  Consent -- No --> Drop["Drop Optional Telemetry\n(Allow text-only report)"]
+  Consent -- Yes --> ClientSan["Client Sanitizer\n(@reprobug/privacy)"]
+  ClientSan --> Redact1["Redact URL params, JWTs,\nBearer tokens, cards, headers"]
+  Redact1 --> Block["Exclude [data-reprobug-block]\n& mask sensitive inputs"]
+  Block --> Ingest["POST /api/v1/ingest/reports"]
+  Ingest --> ServerSan["Server Defense-in-Depth\nSanitization + Zod Validation"]
+  ServerSan --> Store["PostgreSQL + Private Storage"]

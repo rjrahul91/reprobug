@@ -1,0 +1,88 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --br-bg: #f8fafc;
+  --br-bg-secondary: #f1f5f9;
+  --br-card: #ffffff;
+  --br-border: #e2e8f0;
+  --br-text: #0f172a;
+  --br-muted: #64748b;
+  --br-primary: #7c3aed;
+}
+
+.dark {
+  --br-bg: #0b1120;
+  --br-bg-secondary: #111827;
+  --br-card: #151d2e;
+  --br-border: #243044;
+  --br-text: #f8fafc;
+  --br-muted: #94a3b8;
+  --br-primary: #8b5cf6;
+}
+
+html,
+body {
+  background-color: var(--br-bg);
+  color: var(--br-text);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+* {
+  border-color: var(--br-border);
+}
+
+.br-card {
+  background-color: var(--br-card);
+  border: 1px solid var(--br-border);
+  border-radius: 0.75rem;
+}
+
+.br-input {
+  background-color: var(--br-bg-secondary);
+  border: 1px solid var(--br-border);
+  color: var(--br-text);
+  border-radius: 0.5rem;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.875rem;
+  width: 100%;
+}
+
+.br-input:focus {
+  outline: 2px solid var(--br-primary);
+  outline-offset: -1px;
+}
+
+.br-btn-primary {
+  background-color: var(--br-primary);
+  color: #ffffff;
+  border-radius: 0.5rem;
+  padding: 0.55rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  transition: opacity 150ms ease;
+}
+
+.br-btn-primary:hover {
+  opacity: 0.92;
+}
+
+.br-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.br-btn-secondary {
+  background-color: var(--br-bg-secondary);
+  border: 1px solid var(--br-border);
+  color: var(--br-text);
+  border-radius: 0.5rem;
+  padding: 0.55rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.br-btn-secondary:hover {
+  opacity: 0.88;
+}

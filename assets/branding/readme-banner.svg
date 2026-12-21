@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1280" y2="640" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B1120"/>
+      <stop offset="60%" stop-color="#111827"/>
+      <stop offset="100%" stop-color="#1E1B4B"/>
+    </linearGradient>
+    <linearGradient id="acc" x1="0" y1="0" x2="120" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8B5CF6"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="640" fill="url(#bg)"/>
+  <circle cx="1080" cy="140" r="260" fill="#8B5CF6" fill-opacity="0.12"/>
+  <g transform="translate(576, 130)">
+    <rect width="128" height="128" rx="32" fill="url(#acc)"/>
+    <rect x="40" y="36" width="48" height="60" rx="24" fill="#0B1120" fill-opacity="0.94"/>
+    <path d="M50 36L42 24M78 36L86 24" stroke="#F8FAFC" stroke-width="6" stroke-linecap="round"/>
+    <path d="M40 58H26M40 78H28M88 58H102M88 78H100" stroke="#F8FAFC" stroke-width="6" stroke-linecap="round"/>
+    <path d="M58 53L79 66L58 79V53Z" fill="#A78BFA"/>
+  </g>
+  <text x="640" y="335" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="76" font-weight="800" fill="#F8FAFC" letter-spacing="-0.03em">Repro<tspan fill="#A78BFA">Bug</tspan></text>
+  <text x="640" y="400" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="32" font-weight="600" fill="#CBD5E1">Every bug has a story.</text>
+  <text x="640" y="455" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="22" fill="#94A3B8">Capture. Replay. Reproduce. Resolve.</text>
+  <rect x="455" y="498" width="370" height="44" rx="22" fill="#151D2E" stroke="#334155"/>
+  <text x="640" y="527" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="16" fill="#A78BFA">MIT License  •  Self-Hosted  •  Docker</text>
+</svg>

@@ -1,0 +1,9 @@
+flowchart LR
+  Dev["Developer"] --> Setup["1. /setup Admin"]
+  Setup --> Proj["2. Create Project & Key"]
+  Proj --> Install["3. Install @reprobug/sdk"]
+  Install --> Visit["4. Visitor Hits Bug"]
+  Visit --> Widget["5. Submit Report + Consent"]
+  Widget --> API["6. API Validates & Fingerprints"]
+  API --> Triage["7. Inspect in Dashboard"]
+  Triage --> Resolve["8. Fix & Resolve / Export GH"]

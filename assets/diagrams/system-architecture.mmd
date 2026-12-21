@@ -1,0 +1,21 @@
+flowchart LR
+  subgraph Host["Host Web Application"]
+    SDK["@reprobug/sdk\n(Shadow DOM Widget)"]
+    Priv["@reprobug/privacy\n(Client Sanitizer)"]
+    Rep["@reprobug/replay\n(Opt-in rrweb)"]
+  end
+
+  subgraph SelfHosted["Self-Hosted ReproBug"]
+    API["Fastify REST API\n/api/v1/*"]
+    San2["Server Sanitizer\n& Zod Validation"]
+    DB[("PostgreSQL\n(Prisma ORM)")]
+    Obj[("Object Storage\n(Local / S3)")]
+    Dash["Next.js Dashboard\n(RBAC & Sessions)"]
+  end
+
+  SDK --> Priv --> API
+  Rep -. "Explicit Consent" .-> API
+  API --> San2
+  San2 --> DB
+  San2 --> Obj
+  Dash --> API

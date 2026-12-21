@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: reprobug
+          POSTGRES_PASSWORD: ci_test_password
+          POSTGRES_DB: reprobug
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U reprobug"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+    env:
+      DATABASE_URL: postgresql://reprobug:ci_test_password@localhost:5432/reprobug?schema=public
+      DATABASE_URL_UNPOOLED: postgresql://reprobug:ci_test_password@localhost:5432/reprobug?schema=public
+      SESSION_SECRET: ci-only-session-secret-not-for-production-use
+      ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma Client
+        run: pnpm db:generate
+
+      - name: Push schema to CI PostgreSQL
+        run: pnpm --filter @reprobug/api exec prisma db push --skip-generate
+
+      - name: Build packages and apps
+        run: pnpm build
+
+      - name: Type check
+        run: pnpm typecheck
+
+      - name: Unit and security tests
+        run: pnpm test
+
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Playwright smoke tests
+        run: |
+          pnpm --filter @reprobug/dashboard exec next start -p 3000 &
+          sleep 4
+          PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000 pnpm exec playwright test -c tests/playwright.config.ts
+
+      - name: Audit production dependencies
+        run: pnpm audit --prod --audit-level=high || true
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify API Docker image builds
+        run: docker build -f apps/api/Dockerfile -t reprobug-api:ci .
+
+      - name: Verify Dashboard Docker image builds
+        run: docker build -f apps/dashboard/Dockerfile -t reprobug-dashboard:ci .
