@@ -14,10 +14,20 @@
 </p>
 
 <p align="center">
+  <a href="https://rjrahul91.github.io/reprobug/">
+    <img alt="Live Interactive Demo" src="https://img.shields.io/badge/%E2%96%B6%20Live%20Demo-Open%20Playground-8B5CF6?style=for-the-badge" />
+  </a>
+</p>
+
+<p align="center">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-8B5CF6" />
   <img alt="Status: Alpha" src="https://img.shields.io/badge/version-v0.1.0--alpha.0-6366F1" />
   <img alt="Self-Hosted" src="https://img.shields.io/badge/deployment-self--hosted-22C55E" />
   <img alt="SDK Size" src="https://img.shields.io/badge/browser%20SDK-9.5%20KB%20gzip-A78BFA" />
+</p>
+
+<p align="center">
+  <strong>Try it now (browser-local, no signup):</strong> <a href="https://rjrahul91.github.io/reprobug/">https://rjrahul91.github.io/reprobug/</a>
 </p>
 
 ## Interactive Demo
