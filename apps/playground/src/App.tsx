@@ -1,26 +1,30 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   Activity,
+  AlertCircle,
   AlertTriangle,
   Bug,
   Check,
-  CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Clipboard,
   Clock,
   Copy,
-  Download,
   Github,
-  Menu,
+  Minus,
   Moon,
   Network,
   Play,
+  Plus,
   RotateCcw,
   Search,
   ShieldCheck,
+  ShoppingBag,
   Sun,
   Terminal,
   Trash2,
-  X,
+  Zap,
 } from "lucide-react";
 import { sanitizeText, sanitizeUrl } from "@reprobug/privacy";
 import { ReproBugLogo } from "./components/Logo";
@@ -37,35 +41,38 @@ import type {
   DemoTimelineEntry,
 } from "./types";
 
-type DashTab = "overview" | "issues" | "sessions" | "console" | "network" | "privacy";
-type DetailTab = "overview" | "console" | "network" | "timeline" | "replay" | "privacy";
+type DockTab = "console" | "network" | "timeline" | "replay";
+type MobilePane = "scenarios" | "preview" | "diagnostics";
+type DashView = "issues" | "replay" | "privacy";
 
-const CLONE_CMD = "git clone https://github.com/rjrahul91/reprobug.git";
-const DOCKER_CMD = "cd reprobug && cp .env.example .env && docker compose up -d --build";
-const SDK_CODE = `import { ReproBug } from "@reprobug/sdk";
+const CLONE_SNIPPET = `git clone https://github.com/rjrahul91/reprobug.git
+cd reprobug && cp .env.example .env
+docker compose up -d --build`;
+
+const SDK_SNIPPET = `import { ReproBug } from "@reprobug/sdk";
 
 ReproBug.init({
   projectId: "PROJECT_ID",
   publicKey: "PUBLIC_INGESTION_KEY",
-  endpoint: "https://your-reprobug-instance.com",
-  captureConsole: true,
-  captureNetwork: true,
-  captureActions: true,
+  endpoint: "https://your-instance.example.com",
   sessionReplay: false,
   maskSensitiveData: true
 });`;
 
-function sevClass(sev: DemoSeverity): string {
-  switch (sev) {
-    case "CRITICAL":
-      return "border-red-500/40 bg-red-500/15 text-red-400";
-    case "HIGH":
-      return "border-amber-500/40 bg-amber-500/15 text-amber-300";
-    case "MEDIUM":
-      return "border-violet-500/40 bg-violet-500/15 text-violet-300";
-    default:
-      return "border-slate-500/40 bg-slate-500/15 text-slate-300";
-  }
+const SCENARIOS = [
+  { id: "checkout", label: "Broken Checkout", desc: "HTTP 500 + TypeError", badge: "ERR", color: "text-rose-400" },
+  { id: "typeerror", label: "JS TypeError", desc: "Runtime exception", badge: "ERR", color: "text-rose-400" },
+  { id: "network", label: "API Error (503)", desc: "Token param redacted", badge: "NET", color: "text-amber-400" },
+  { id: "slow", label: "Slow API (3.2s)", desc: "Latency threshold", badge: "LAT", color: "text-amber-400" },
+  { id: "clipboard", label: "Clipboard Error", desc: "Permission denied", badge: "WRN", color: "text-amber-400" },
+  { id: "privacy", label: "Privacy Lab", desc: "Mask & block demo", badge: "SEC", color: "text-emerald-400" },
+] as const;
+
+function sevBadge(s: DemoSeverity): string {
+  if (s === "CRITICAL") return "text-rose-400 bg-rose-500/10 border-rose-500/25";
+  if (s === "HIGH") return "text-amber-300 bg-amber-500/10 border-amber-500/25";
+  if (s === "MEDIUM") return "text-violet-300 bg-violet-500/10 border-violet-500/25";
+  return "text-zinc-400 bg-zinc-500/10 border-zinc-500/25";
 }
 
 export default function App() {
@@ -75,30 +82,37 @@ export default function App() {
       const saved = window.localStorage.getItem(STORAGE_KEY);
       if (saved) return JSON.parse(saved) as DemoIssue[];
     } catch {
-      // fallback to seed
+      // ignore
     }
     return INITIAL_DEMO_ISSUES;
   });
 
+  // Storefront state
+  const [qty, setQty] = useState(1);
+  const [inlineError, setInlineError] = useState<string | null>(null);
+  const [checkoutBusy, setCheckoutBusy] = useState(false);
+
   // Live Playground state
   const [liveConsole, setLiveConsole] = useState<DemoConsoleEntry[]>([]);
   const [liveNetwork, setLiveNetwork] = useState<DemoNetworkEntry[]>([]);
-  const [liveTimeline, setLiveTimeline] = useState<DemoTimelineEntry[]>([
-    { id: "init-1", type: "navigation", label: "Demo storefront loaded", offsetSec: 0 },
-  ]);
-  const [activeStep, setActiveStep] = useState<1 | 2 | 3 | 4>(1);
+  const [liveTimeline, setLiveTimeline] = useState<DemoTimelineEntry[]>([]);
+  const [expandedStackId, setExpandedStackId] = useState<string | null>(null);
+  const [diagFilter, setDiagFilter] = useState<"all" | "errors" | "network">("all");
+  const [dockTab, setDockTab] = useState<DockTab>("console");
+  const [mobilePane, setMobilePane] = useState<MobilePane>("preview");
   const [suggestedTitle, setSuggestedTitle] = useState("Checkout failed on empty promo code");
-  const [announcement, setAnnouncement] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
 
   // Dashboard state
-  const [dashTab, setDashTab] = useState<DashTab>("overview");
-  const [mobileDrawer, setMobileDrawer] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [dashView, setDashView] = useState<DashView>("issues");
   const [selectedId, setSelectedId] = useState<string>(INITIAL_DEMO_ISSUES[0].id);
-  const [detailTab, setDetailTab] = useState<DetailTab>("overview");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | DemoStatus>("ALL");
   const [sevFilter, setSevFilter] = useState<"ALL" | DemoSeverity>("ALL");
+
+  // Toast & Copy
+  const [toast, setToast] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   useEffect(() => {
@@ -109,62 +123,73 @@ export default function App() {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(issues));
     } catch {
-      // ignore storage quota errors
+      // ignore
     }
   }, [issues]);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => setToast((prev) => (prev === msg ? null : prev)), 2200);
+  };
 
   const copyText = (text: string, key: string) => {
     void navigator.clipboard?.writeText(text).catch(() => undefined);
     setCopiedKey(key);
-    setAnnouncement("Copied to clipboard.");
-    setTimeout(() => setCopiedKey(null), 1500);
+    showToast("Copied to clipboard");
+    window.setTimeout(() => setCopiedKey(null), 1500);
   };
 
-  const announce = (msg: string) => setAnnouncement(msg);
-
-  // Scenario triggers (100% browser-local synthetic data)
-  const triggerScenario = (kind: "checkout" | "typeerror" | "network" | "slow" | "clipboard" | "privacy") => {
-    const now = new Date();
-    const ts = now.toTimeString().slice(0, 8);
+  const triggerScenario = (kind: (typeof SCENARIOS)[number]["id"]) => {
+    const ts = new Date().toTimeString().slice(0, 8);
     const offset = liveTimeline.length * 2;
 
     if (kind === "checkout") {
-      setLiveTimeline((p) => [
-        ...p,
-        { id: `t-${Date.now()}-1`, type: "click", label: "Checkout button clicked", offsetSec: offset },
-        { id: `t-${Date.now()}-2`, type: "network", label: "POST /api/promo/validate → HTTP 500", offsetSec: offset + 1 },
-        { id: `t-${Date.now()}-3`, type: "error", label: "TypeError: Cannot read 'price'", offsetSec: offset + 1 },
-      ]);
-      setLiveNetwork((p) => [
-        {
-          id: `n-${Date.now()}`,
-          method: "POST",
-          url: sanitizeUrl("https://demo.reprobug.local/api/promo/validate?api_key=demo_secret"),
-          status: 500,
-          durationMs: 412,
-          category: "http_error",
-          note: "Synthetic HTTP 500 (demo only). Headers & body excluded.",
-        },
-        ...p,
-      ]);
-      setLiveConsole((p) => [
-        {
-          id: `c-${Date.now()}`,
-          level: "error",
-          name: "TypeError",
-          message: sanitizeText("Cannot read properties of undefined (reading 'price') token=demo_secret_123"),
-          stack: "TypeError: Cannot read properties of undefined (reading 'price')\n    at applyPromo (storefront.tsx:142:18)\n    at HTMLButtonElement.onClick (storefront.tsx:211:9)",
-          timestamp: ts,
-        },
-        ...p,
-      ]);
-      setSuggestedTitle("Broken checkout: HTTP 500 & TypeError");
-      setActiveStep(2);
-      announce("Broken checkout error captured. You can now click Report a Bug.");
+      setCheckoutBusy(true);
+      window.setTimeout(() => {
+        setCheckoutBusy(false);
+        const errId = `c-${Date.now()}`;
+        setInlineError("Checkout failed: POST /api/promo/validate returned HTTP 500.");
+        setLiveTimeline((p) => [
+          { id: `t-${Date.now()}-3`, type: "error", label: "TypeError: Cannot read 'price'", offsetSec: offset + 1 },
+          { id: `t-${Date.now()}-2`, type: "network", label: "POST /api/promo/validate → 500 (412ms)", offsetSec: offset + 1 },
+          { id: `t-${Date.now()}-1`, type: "click", label: `Checkout clicked (qty ${qty})`, offsetSec: offset },
+          ...p,
+        ]);
+        setLiveNetwork((p) => [
+          {
+            id: `n-${Date.now()}`,
+            method: "POST",
+            url: sanitizeUrl("https://demo.reprobug.dev/api/promo/validate?api_key=demo_secret"),
+            status: 500,
+            durationMs: 412,
+            category: "http_error",
+            note: "Synthetic demo failure. Auth headers & body excluded.",
+          },
+          ...p,
+        ]);
+        setLiveConsole((p) => [
+          {
+            id: errId,
+            level: "error",
+            name: "TypeError",
+            message: sanitizeText("Cannot read properties of undefined (reading 'price') token=demo_secret_123"),
+            stack:
+              "TypeError: Cannot read properties of undefined (reading 'price')\n    at applyPromo (storefront.tsx:142:18)\n    at handleCheckout (storefront.tsx:211:9)",
+            timestamp: ts,
+          },
+          ...p,
+        ]);
+        setExpandedStackId(errId);
+        setSuggestedTitle("Broken checkout: HTTP 500 & TypeError");
+        setDockTab("console");
+        setMobilePane("diagnostics");
+        showToast("Checkout error captured — ready to report");
+      }, 220);
     } else if (kind === "typeerror") {
+      const errId = `c-${Date.now()}`;
       setLiveConsole((p) => [
         {
-          id: `c-${Date.now()}`,
+          id: errId,
           level: "error",
           name: "TypeError",
           message: "Cannot invoke method 'toFixed' on undefined",
@@ -174,84 +199,86 @@ export default function App() {
         ...p,
       ]);
       setLiveTimeline((p) => [
+        { id: `t-${Date.now()}`, type: "error", label: "TypeError in formatTotal()", offsetSec: offset },
         ...p,
-        { id: `t-${Date.now()}`, type: "error", label: "TypeError: formatTotal failed", offsetSec: offset },
       ]);
+      setExpandedStackId(errId);
       setSuggestedTitle("Cart total calculation threw TypeError");
-      setActiveStep(2);
-      announce("Synthetic TypeError captured.");
+      setDockTab("console");
+      showToast("Runtime TypeError captured");
     } else if (kind === "network") {
       setLiveNetwork((p) => [
         {
           id: `n-${Date.now()}`,
           method: "GET",
-          url: sanitizeUrl("https://demo.reprobug.local/api/orders?token=demo_token_xyz"),
+          url: sanitizeUrl("https://demo.reprobug.dev/api/orders?token=demo_token_xyz"),
           status: 503,
           durationMs: 620,
           category: "http_error",
-          note: "Synthetic 503 Service Unavailable. Token query param redacted.",
+          note: "Synthetic 503. Query token redacted automatically.",
         },
         ...p,
       ]);
       setLiveTimeline((p) => [
+        { id: `t-${Date.now()}`, type: "network", label: "GET /api/orders → 503 (620ms)", offsetSec: offset },
         ...p,
-        { id: `t-${Date.now()}`, type: "network", label: "GET /api/orders → HTTP 503 (620ms)", offsetSec: offset },
       ]);
       setSuggestedTitle("Orders API returned HTTP 503");
-      setActiveStep(2);
-      announce("Failed API request captured with redacted token.");
+      setDockTab("network");
+      showToast("Failed API request captured (token redacted)");
     } else if (kind === "slow") {
       setLiveNetwork((p) => [
         {
           id: `n-${Date.now()}`,
           method: "GET",
-          url: "https://demo.reprobug.local/api/search?q=hoodie",
+          url: "https://demo.reprobug.dev/api/search?q=hoodie",
           status: 200,
           durationMs: 3250,
           category: "slow_request",
-          note: "Exceeded slowRequestThresholdMs (synthetic demo latency).",
+          note: "Exceeded slowRequestThresholdMs policy (demo).",
         },
         ...p,
       ]);
       setLiveTimeline((p) => [
+        { id: `t-${Date.now()}`, type: "network", label: "GET /api/search → 200 (3250ms)", offsetSec: offset },
         ...p,
-        { id: `t-${Date.now()}`, type: "network", label: "GET /api/search → 200 (3250ms, slow)", offsetSec: offset },
       ]);
       setSuggestedTitle("Slow search API response (3.25s)");
-      setActiveStep(2);
-      announce("Slow API response captured.");
+      setDockTab("network");
+      showToast("Slow request flagged (3.25s)");
     } else if (kind === "clipboard") {
+      const errId = `c-${Date.now()}`;
       setLiveConsole((p) => [
         {
-          id: `c-${Date.now()}`,
+          id: errId,
           level: "warn",
           name: "NotAllowedError",
-          message: "Clipboard API unavailable in restricted iframe/context.",
-          stack: "NotAllowedError: Write permission denied\n    at copyInstallCmd (widget.ts:88:12)",
+          message: "Clipboard API unavailable in restricted context.",
+          stack: "NotAllowedError: Write permission denied\n    at copySnippet (widget.ts:88:12)",
           timestamp: ts,
         },
         ...p,
       ]);
       setLiveTimeline((p) => [
+        { id: `t-${Date.now()}`, type: "error", label: "Clipboard write denied", offsetSec: offset },
         ...p,
-        { id: `t-${Date.now()}`, type: "error", label: "Clipboard write denied (NotAllowedError)", offsetSec: offset },
       ]);
       setSuggestedTitle("Clipboard copy failed in restricted context");
-      setActiveStep(2);
-      announce("Clipboard warning captured.");
+      setDockTab("console");
+      showToast("Clipboard warning captured");
     } else if (kind === "privacy") {
-      setDashTab("privacy");
-      document.getElementById("workspace")?.scrollIntoView({ behavior: "smooth" });
-      announce("Opened Interactive Privacy Lab.");
+      setDashView("privacy");
+      document.getElementById("dashboard")?.scrollIntoView({ behavior: "smooth" });
     }
   };
 
   const resetPlayground = () => {
+    setInlineError(null);
     setLiveConsole([]);
     setLiveNetwork([]);
-    setLiveTimeline([{ id: "init-1", type: "navigation", label: "Demo storefront loaded", offsetSec: 0 }]);
-    setActiveStep(1);
-    announce("Playground events reset.");
+    setLiveTimeline([]);
+    setExpandedStackId(null);
+    showToast("Playground reset");
   };
 
   const handleReportSubmit = (input: {
@@ -262,16 +289,16 @@ export default function App() {
     shareDiagnostics: boolean;
     consentReplay: boolean;
   }) => {
-    const newId = `user-${Date.now().toString(36)}`;
-    const newIssue: DemoIssue = {
-      id: newId,
+    const id = `local-${Date.now().toString(36)}`;
+    const nextIssue: DemoIssue = {
+      id,
       title: sanitizeText(input.title),
       description: sanitizeText(input.description),
       expectedBehavior: sanitizeText(input.expectedBehavior),
       stepsToReproduce: [
-        "Opened ReproBug Interactive Playground.",
+        "Opened ReproBug Playground.",
         "Triggered a synthetic scenario.",
-        "Submitted report via local demo widget.",
+        "Submitted report via local demo modal.",
       ],
       severity: input.severity,
       status: "OPEN",
@@ -282,344 +309,472 @@ export default function App() {
       consentReplay: input.consentReplay,
       consoleLogs: input.shareDiagnostics ? liveConsole : [],
       networkLogs: input.shareDiagnostics ? liveNetwork : [],
-      timeline: input.shareDiagnostics
-        ? [...liveTimeline, { id: `rep-${Date.now()}`, type: "report", label: "Submitted local bug report", offsetSec: liveTimeline.length * 2 }]
-        : [],
+      timeline: input.shareDiagnostics ? liveTimeline : [],
     };
-    setIssues((prev) => [newIssue, ...prev]);
-    setSelectedId(newId);
-    setDashTab("issues");
-    setDetailTab("overview");
-    setActiveStep(3);
+    setIssues((prev) => [nextIssue, ...prev]);
+    setSelectedId(id);
+    setDashView("issues");
     setModalOpen(false);
-    announce(`Bug report "${newIssue.title}" saved to local demo workspace.`);
-    document.getElementById("workspace")?.scrollIntoView({ behavior: "smooth" });
+    showToast("Report saved to local workspace");
+    document.getElementById("dashboard")?.scrollIntoView({ behavior: "smooth" });
   };
 
-  const selectedIssue = issues.find((i) => i.id === selectedId) ?? issues[0] ?? null;
+  const filteredIssues = useMemo(
+    () =>
+      issues.filter((i) => {
+        if (statusFilter !== "ALL" && i.status !== statusFilter) return false;
+        if (sevFilter !== "ALL" && i.severity !== sevFilter) return false;
+        if (search.trim()) {
+          const q = search.toLowerCase();
+          return i.title.toLowerCase().includes(q) || i.description.toLowerCase().includes(q);
+        }
+        return true;
+      }),
+    [issues, search, statusFilter, sevFilter],
+  );
 
-  const filteredIssues = useMemo(() => {
-    return issues.filter((i) => {
-      if (statusFilter !== "ALL" && i.status !== statusFilter) return false;
-      if (sevFilter !== "ALL" && i.severity !== sevFilter) return false;
-      if (search.trim()) {
-        const q = search.toLowerCase();
-        return i.title.toLowerCase().includes(q) || i.description.toLowerCase().includes(q);
-      }
-      return true;
-    });
-  }, [issues, search, statusFilter, sevFilter]);
+  const selectedIssue = issues.find((i) => i.id === selectedId) ?? filteredIssues[0] ?? null;
 
-  const stats = useMemo(() => {
-    const open = issues.filter((i) => i.status === "OPEN").length;
-    const resolved = issues.filter((i) => i.status === "RESOLVED").length;
-    const errors = issues.reduce((acc, i) => acc + i.consoleLogs.length, 0);
-    return { total: issues.length, open, resolved, errors };
-  }, [issues]);
+  const stats = useMemo(
+    () => ({
+      total: issues.length,
+      open: issues.filter((i) => i.status === "OPEN").length,
+      resolved: issues.filter((i) => i.status === "RESOLVED").length,
+      errors: issues.reduce((acc, i) => acc + i.consoleLogs.length, 0),
+    }),
+    [issues],
+  );
 
   const toggleResolve = (id: string) => {
     setIssues((prev) =>
       prev.map((i) => {
         if (i.id !== id) return i;
         const next: DemoStatus = i.status === "OPEN" ? "RESOLVED" : "OPEN";
-        if (next === "RESOLVED") setActiveStep(4);
-        announce(`Issue marked ${next.toLowerCase()}.`);
+        showToast(next === "RESOLVED" ? "Issue resolved" : "Issue reopened");
         return { ...i, status: next };
       }),
     );
   };
 
-  const allConsoleLogs = issues.flatMap((i) => i.consoleLogs.map((c) => ({ ...c, issueTitle: i.title, issueId: i.id })));
-  const allNetworkLogs = issues.flatMap((i) => i.networkLogs.map((n) => ({ ...n, issueTitle: i.title, issueId: i.id })));
-
-  const navButtons: Array<{ id: DashTab; label: string; icon: React.FC<{ className?: string }> }> = [
-    { id: "overview", label: "Overview", icon: Activity },
-    { id: "issues", label: "Issues", icon: Bug },
-    { id: "sessions", label: "Sessions", icon: Play },
-    { id: "console", label: "Console", icon: Terminal },
-    { id: "network", label: "Network", icon: Network },
-    { id: "privacy", label: "Privacy", icon: ShieldCheck },
-  ];
+  const subtotal = (qty * 49).toFixed(2);
+  const totalEvents = liveConsole.length + liveNetwork.length;
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
       <a href="#playground" className="skip-link">
         Skip to interactive playground
       </a>
-      <div className="sr-only" aria-live="polite" aria-atomic="true">
-        {announcement}
-      </div>
 
-      {/* Header */}
-      <header className="sticky top-0 z-40 border-b backdrop-blur bg-[var(--bg)]/90">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
-          <a href="#top" className="rounded-md">
-            <ReproBugLogo />
+      {/* Toast */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-4 right-4 z-50 rounded-lg border bg-[var(--elevated)] px-3.5 py-2 text-xs font-medium shadow-xl flex items-center gap-2 animate-event-in"
+        >
+          <Check className="h-3.5 w-3.5 text-emerald-400" />
+          <span>{toast}</span>
+        </div>
+      )}
+
+      {/* 64px Compact Navbar */}
+      <header className="sticky top-0 z-40 h-16 border-b bg-[var(--bg)]/85 backdrop-blur-md">
+        <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between px-4 sm:px-6">
+          <a href="#top" className="inline-flex items-center gap-2 rounded-md">
+            <ReproBugLogo size={24} />
           </a>
-          <nav className="hidden md:flex items-center gap-6 text-sm text-[var(--muted)]" aria-label="Primary">
-            <a href="#playground" className="hover:text-[var(--text)]">Playground</a>
-            <a href="#workspace" className="hover:text-[var(--text)]">Dashboard</a>
-            <a href="#features" className="hover:text-[var(--text)]">Features</a>
-            <a href="#quickstart" className="hover:text-[var(--text)]">Docs</a>
+
+          <nav className="hidden md:flex items-center gap-6 text-[13px] font-medium text-[var(--text-2)]" aria-label="Main">
+            <a href="#playground" className="hover:text-[var(--text)] transition-colors">Playground</a>
+            <a href="#docs" className="hover:text-[var(--text)] transition-colors">Documentation</a>
             <a
               href="https://github.com/rjrahul91/reprobug"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 hover:text-[var(--text)]"
+              className="hover:text-[var(--text)] transition-colors inline-flex items-center gap-1.5"
             >
-              <Github className="h-4 w-4" /> GitHub
+              <Github className="h-3.5 w-3.5" /> GitHub
             </a>
           </nav>
+
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setDark((d) => !d)}
-              aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}
-              className="rounded-lg border p-2.5 text-[var(--muted)] hover:text-[var(--text)] min-h-[40px] min-w-[40px] inline-flex items-center justify-center"
+              title={dark ? "Switch to light mode" : "Switch to dark mode"}
+              aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
+              className="h-8 w-8 rounded-md border bg-[var(--surface)] text-[var(--text-2)] hover:text-[var(--text)] inline-flex items-center justify-center transition-colors"
             >
-              {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              {dark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
             </button>
+            <a
+              href="#playground"
+              className="h-8 px-3 rounded-md bg-[var(--text)] text-[var(--bg)] text-xs font-semibold inline-flex items-center hover:opacity-90 transition-opacity"
+            >
+              Get Started
+            </a>
           </div>
         </div>
       </header>
 
       <main id="top">
-        {/* Hero */}
-        <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20 grid gap-10 lg:grid-cols-[1.1fr_0.9fr] items-center">
-          <div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-violet-500/30 bg-violet-500/10 px-3 py-1 text-xs font-medium text-violet-300 mb-5">
-              <span>Public Interactive Demo</span>
-              <span aria-hidden="true">•</span>
-              <span>Browser-Local Only</span>
-            </div>
-            <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight">
-              Every bug has a story.
+        {/* Compact ~230px Hero with subtle radial glow */}
+        <section className="hero-glow border-b">
+          <div className="mx-auto max-w-3xl px-4 py-12 sm:py-14 text-center">
+            <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight">
+              Reproduce bugs. Not guesses.
             </h1>
-            <p className="mt-3 text-lg font-medium text-violet-400">
-              Reproduce bugs without the guesswork.
+            <p className="mx-auto mt-3 max-w-xl text-sm text-[var(--text-2)] leading-relaxed">
+              Capture errors, inspect diagnostics and replay user sessions with a privacy-first debugging toolkit.
             </p>
-            <p className="mt-3 text-sm sm:text-base text-[var(--muted)] max-w-lg leading-relaxed">
-              Privacy-first debugging for modern developers. Trigger synthetic errors below, submit a sanitized report, inspect diagnostics, and replay sessions — completely inside your browser.
-            </p>
-            <div className="mt-7 flex flex-wrap gap-3">
-              <a href="#playground" className="rb-btn-primary px-5 py-3 text-sm inline-flex items-center gap-2 min-h-[44px]">
-                <Play className="h-4 w-4" /> Launch Playground
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+              <a
+                href="#playground"
+                className="h-9 px-4 rounded-md bg-violet-500 hover:bg-violet-400 text-zinc-950 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+              >
+                <Zap className="h-3.5 w-3.5" /> Try Playground
               </a>
               <a
                 href="https://github.com/rjrahul91/reprobug"
                 target="_blank"
                 rel="noreferrer"
-                className="rb-btn-secondary px-5 py-3 text-sm inline-flex items-center gap-2 min-h-[44px]"
+                className="h-9 px-4 rounded-md border bg-[var(--surface)] hover:bg-[var(--elevated)] text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
               >
-                <Github className="h-4 w-4" /> View on GitHub
+                <Github className="h-3.5 w-3.5" /> View GitHub
               </a>
-            </div>
-          </div>
-
-          <div className="rb-card p-5 sm:p-6 shadow-xl space-y-4">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-[var(--muted)] uppercase tracking-wider">Live Bug Report Preview</span>
-              <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-300 font-semibold">
-                SYNTHETIC
-              </span>
-            </div>
-            <div>
-              <div className="text-lg font-bold">Checkout failed</div>
-              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
-                <span className="font-mono text-red-400">TypeError</span>
-                <span aria-hidden="true" className="text-[var(--muted)]">•</span>
-                <span className="text-[var(--muted)]">Safari · Mobile</span>
-              </div>
-            </div>
-            <div className="space-y-2 text-xs">
-              <div className="flex justify-between text-[var(--muted)] font-mono">
-                <span>Timeline</span>
-                <span>00:08 / 00:18</span>
-              </div>
-              <div className="h-2 rounded-full bg-[var(--bg-2)] overflow-hidden">
-                <div className="h-full w-1/2 rounded-full bg-violet-500" />
-              </div>
-              <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 font-mono text-red-300">
-                POST /api/promo/validate · HTTP 500 · 412ms
-              </div>
             </div>
           </div>
         </section>
 
-        {/* Credibility bar */}
-        <div className="border-y bg-[var(--bg-2)]/60">
-          <div className="mx-auto max-w-6xl px-4 py-4 sm:px-6 flex flex-wrap items-center justify-center gap-x-8 gap-y-2 text-xs font-semibold text-[var(--muted)]">
-            <span>Open Source</span>
-            <span>MIT License</span>
-            <span className="font-mono text-violet-400">9.46 KB gzipped core SDK</span>
-            <span>Self-Hosted PostgreSQL</span>
-          </div>
-        </div>
-
-        {/* Interactive Playground */}
-        <section id="playground" className="mx-auto max-w-6xl px-4 py-14 sm:px-6 space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-2xl font-bold tracking-tight">Interactive Playground</h2>
-              <p className="text-sm text-[var(--muted)] mt-1">
-                Follow the guided 4-step workflow. All data stays locally in your browser.
-              </p>
-            </div>
-            <button type="button" onClick={resetPlayground} className="rb-btn-secondary px-3.5 py-2 text-xs inline-flex items-center gap-1.5 min-h-[40px]">
-              <RotateCcw className="h-3.5 w-3.5" /> Reset Demo
-            </button>
-          </div>
-
-          {/* Stepper */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-semibold" role="list" aria-label="Demo steps">
-            {[
-              { n: 1, label: "Trigger Error" },
-              { n: 2, label: "Report Bug" },
-              { n: 3, label: "Inspect Diagnostics" },
-              { n: 4, label: "Resolve Issue" },
-            ].map((s) => (
-              <div
-                key={s.n}
-                role="listitem"
-                className={`rounded-lg border px-3 py-2 flex items-center gap-2 ${
-                  activeStep >= s.n
-                    ? "border-violet-500/50 bg-violet-500/15 text-violet-300"
-                    : "bg-[var(--card)] text-[var(--muted)]"
-                }`}
-              >
-                <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-violet-500/30 font-mono text-[11px]">
-                  {s.n}
+        {/* MAIN 3-PANE IDE INTERACTIVE PLAYGROUND */}
+        <section id="playground" className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6">
+          <div className="rounded-xl border bg-[var(--surface)] overflow-hidden shadow-2xl shadow-black/20">
+            {/* Workspace Top Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-[var(--sidebar)] px-3.5 py-2.5">
+              <div className="flex items-center gap-2.5 text-xs">
+                <span className="font-semibold">ReproBug Playground</span>
+                <span className="rounded border border-amber-500/25 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[10px] text-amber-300">
+                  Demo Mode
                 </span>
-                <span>{s.label}</span>
+                <span className="hidden sm:inline font-mono text-[11px] text-[var(--text-2)]">
+                  9.46 KB gzipped SDK
+                </span>
               </div>
-            ))}
-          </div>
-
-          {/* Split Playground */}
-          <div className="grid gap-6 lg:grid-cols-2">
-            {/* Demo App */}
-            <div className="rb-card p-5 space-y-4">
-              <div className="flex items-center justify-between border-b pb-3 text-xs">
-                <span className="font-semibold uppercase tracking-wider text-[var(--muted)]">Demo Application</span>
-                <span className="text-amber-300 font-mono">Intentional Demo Errors</span>
-              </div>
-
-              <div className="rounded-xl border bg-[var(--bg-2)] p-4 flex flex-wrap items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="text-sm font-bold">Pro Developer Hoodie</div>
-                  <div className="text-xs text-[var(--muted)]">Sample Storefront • $49.00</div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => triggerScenario("checkout")}
-                  className="rounded-lg bg-red-600 hover:bg-red-500 text-white px-4 py-2.5 text-xs font-semibold min-h-[44px]"
-                >
-                  Broken Checkout Button
-                </button>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <button type="button" onClick={() => triggerScenario("typeerror")} className="rb-btn-secondary px-3 py-2.5 min-h-[44px]">
-                  JS TypeError
-                </button>
-                <button type="button" onClick={() => triggerScenario("network")} className="rb-btn-secondary px-3 py-2.5 min-h-[44px]">
-                  Failed API Request
-                </button>
-                <button type="button" onClick={() => triggerScenario("slow")} className="rb-btn-secondary px-3 py-2.5 min-h-[44px]">
-                  Slow API Response
-                </button>
-                <button type="button" onClick={() => triggerScenario("clipboard")} className="rb-btn-secondary px-3 py-2.5 min-h-[44px]">
-                  Clipboard Error
-                </button>
-              </div>
-
-              <div className="flex flex-wrap gap-2 pt-2 border-t">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(true)}
-                  className="rb-btn-primary px-4 py-2.5 text-xs inline-flex items-center gap-1.5 min-h-[44px]"
-                >
-                  <Bug className="h-4 w-4" /> Report a Bug
-                </button>
-                <button
-                  type="button"
-                  onClick={() => triggerScenario("privacy")}
-                  className="rb-btn-secondary px-4 py-2.5 text-xs inline-flex items-center gap-1.5 min-h-[44px]"
-                >
-                  <ShieldCheck className="h-4 w-4 text-emerald-400" /> Privacy Masking Demo
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={resetPlayground}
+                className="h-7 px-2.5 rounded-md border bg-[var(--bg)] text-[11px] text-[var(--text-2)] hover:text-[var(--text)] inline-flex items-center gap-1.5 transition-colors"
+              >
+                <RotateCcw className="h-3 w-3" /> Reset
+              </button>
             </div>
 
-            {/* Debugger Stream */}
-            <div className="rb-card p-5 flex flex-col justify-between gap-4">
-              <div className="space-y-3">
-                <div className="flex items-center justify-between border-b pb-3 text-xs">
-                  <span className="font-semibold uppercase tracking-wider text-[var(--muted)]">ReproBug Debugger</span>
-                  <span className="font-mono text-[var(--muted)]">
-                    {liveConsole.length} err · {liveNetwork.length} net
-                  </span>
+            {/* Mobile Tab Switcher */}
+            <div className="flex lg:hidden border-b bg-[var(--sidebar)] text-xs" role="tablist" aria-label="Playground panels">
+              {(["scenarios", "preview", "diagnostics"] as MobilePane[]).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  role="tab"
+                  aria-selected={mobilePane === p}
+                  onClick={() => setMobilePane(p)}
+                  className={`flex-1 py-2.5 capitalize font-medium border-b-2 transition-colors ${
+                    mobilePane === p ? "border-violet-400 text-[var(--text)]" : "border-transparent text-[var(--text-2)]"
+                  }`}
+                >
+                  {p === "diagnostics" ? `Diagnostics (${totalEvents})` : p}
+                </button>
+              ))}
+            </div>
+
+            {/* 3-Pane Desktop Grid */}
+            <div className="grid lg:grid-cols-[220px_1fr_360px] divide-y lg:divide-y-0 lg:divide-x min-h-[420px]">
+              {/* Pane 1: Scenarios */}
+              <div className={`${mobilePane === "scenarios" ? "block" : "hidden"} lg:block bg-[var(--sidebar)] p-2.5 space-y-1`}>
+                <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-2)]">
+                  Scenarios
                 </div>
-                <ul className="space-y-2 max-h-[250px] overflow-y-auto text-xs font-mono">
-                  {liveTimeline.map((ev) => (
-                    <li
-                      key={ev.id}
-                      className="flex items-center gap-2 rounded-lg border bg-[var(--bg-2)] px-3 py-2"
+                {SCENARIOS.map((sc) => (
+                  <button
+                    key={sc.id}
+                    type="button"
+                    onClick={() => triggerScenario(sc.id)}
+                    className="w-full rounded-md px-2.5 py-2 text-left hover:bg-[var(--elevated)] active:scale-[0.99] transition-all flex items-start justify-between gap-2 group"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-[var(--text)] group-hover:text-violet-300 transition-colors">
+                        {sc.label}
+                      </div>
+                      <div className="text-[11px] text-[var(--text-2)] truncate">{sc.desc}</div>
+                    </div>
+                    <span className={`font-mono text-[9px] font-semibold pt-0.5 shrink-0 ${sc.color}`}>
+                      {sc.badge}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              {/* Pane 2: Realistic Demo Storefront */}
+              <div className={`${mobilePane === "preview" ? "flex" : "hidden"} lg:flex flex-col justify-between p-4 sm:p-5 bg-[var(--bg)]/60`}>
+                <div className="space-y-4">
+                  {/* Mini Store Nav */}
+                  <div className="flex items-center justify-between text-xs border-b pb-2.5">
+                    <span className="inline-flex items-center gap-1.5 font-semibold">
+                      <ShoppingBag className="h-3.5 w-3.5 text-violet-400" />
+                      DevGoods Store
+                    </span>
+                    <span className="font-mono text-[11px] text-[var(--text-2)]">Cart ({qty})</span>
+                  </div>
+
+                  {/* Product Card with Original Vector Art */}
+                  <div className="grid sm:grid-cols-[120px_1fr] gap-4 items-center rounded-lg border bg-[var(--surface)] p-4">
+                    <div className="aspect-square w-full max-w-[120px] rounded-md border bg-[var(--elevated)] flex items-center justify-center">
+                      <svg viewBox="0 0 80 80" className="h-16 w-16" fill="none" aria-label="Minimal hoodie product illustration">
+                        <path
+                          d="M24 22L32 16H48L56 22L66 36L58 42L52 33V64H28V33L22 42L14 36L24 22Z"
+                          fill="#1A1A20"
+                          stroke="#A78BFA"
+                          strokeWidth="2"
+                          strokeLinejoin="round"
+                        />
+                        <path d="M35 16V27M45 16V27" stroke="#71717A" strokeWidth="1.5" strokeLinecap="round" />
+                        <rect x="33" y="42" width="14" height="10" rx="2" stroke="#52525B" strokeWidth="1.5" />
+                      </svg>
+                    </div>
+                    <div className="space-y-2.5">
+                      <div>
+                        <h2 className="text-sm font-semibold">Heavyweight Developer Hoodie</h2>
+                        <p className="text-xs text-[var(--text-2)]">Brushed cotton · Charcoal · Synthetic demo item</p>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="inline-flex items-center rounded-md border bg-[var(--bg)]">
+                          <button
+                            type="button"
+                            onClick={() => setQty((q) => Math.max(1, q - 1))}
+                            aria-label="Decrease quantity"
+                            className="h-7 w-7 inline-flex items-center justify-center text-[var(--text-2)] hover:text-[var(--text)]"
+                          >
+                            <Minus className="h-3 w-3" />
+                          </button>
+                          <span className="w-7 text-center font-mono text-xs tabular-nums">{qty}</span>
+                          <button
+                            type="button"
+                            onClick={() => setQty((q) => Math.min(9, q + 1))}
+                            aria-label="Increase quantity"
+                            className="h-7 w-7 inline-flex items-center justify-center text-[var(--text-2)] hover:text-[var(--text)]"
+                          >
+                            <Plus className="h-3 w-3" />
+                          </button>
+                        </div>
+                        <div className="font-mono text-sm font-semibold tabular-nums">${subtotal}</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {inlineError && (
+                    <div
+                      role="alert"
+                      className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300 flex items-center gap-2 animate-event-in"
                     >
-                      <span
-                        className={`h-2 w-2 rounded-full shrink-0 ${
-                          ev.type === "error"
-                            ? "bg-red-500"
-                            : ev.type === "network"
-                              ? "bg-amber-400"
-                              : "bg-violet-400"
-                        }`}
-                        aria-hidden="true"
-                      />
-                      <span className="truncate flex-1">{ev.label}</span>
-                      <span className="text-[var(--muted)] shrink-0">+{ev.offsetSec}s</span>
-                    </li>
-                  ))}
-                </ul>
+                      <AlertCircle className="h-4 w-4 shrink-0" />
+                      <span className="flex-1">{inlineError}</span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-4 pt-3 border-t flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    disabled={checkoutBusy}
+                    onClick={() => triggerScenario("checkout")}
+                    className="h-9 px-4 rounded-md bg-rose-500/90 hover:bg-rose-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    {checkoutBusy ? "Processing..." : `Checkout · $${subtotal}`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setModalOpen(true)}
+                    className={`h-9 px-3.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition-all ${
+                      inlineError
+                        ? "bg-violet-500 hover:bg-violet-400 text-zinc-950 ring-2 ring-violet-400/40"
+                        : "border bg-[var(--elevated)] hover:bg-[var(--surface)] text-[var(--text)]"
+                    }`}
+                  >
+                    <Bug className="h-3.5 w-3.5" /> Report Bug
+                  </button>
+                </div>
               </div>
-              <a
-                href="#workspace"
-                onClick={() => setDashTab("issues")}
-                className="rb-btn-secondary px-4 py-2.5 text-xs text-center min-h-[44px] inline-flex items-center justify-center"
-              >
-                Inspect Report in Dashboard →
-              </a>
+
+              {/* Pane 3: Live Diagnostics */}
+              <div className={`${mobilePane === "diagnostics" ? "flex" : "hidden"} lg:flex flex-col bg-[var(--sidebar)]`}>
+                <div className="flex items-center justify-between border-b px-3 py-2 text-[11px]">
+                  <span className="font-semibold">Live Diagnostics</span>
+                  <div className="flex gap-1">
+                    {(["all", "errors", "network"] as const).map((f) => (
+                      <button
+                        key={f}
+                        type="button"
+                        onClick={() => setDiagFilter(f)}
+                        className={`px-1.5 py-0.5 rounded capitalize text-[10px] ${
+                          diagFilter === f ? "bg-[var(--elevated)] text-[var(--text)]" : "text-[var(--text-2)]"
+                        }`}
+                      >
+                        {f}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex-1 overflow-y-auto p-2.5 space-y-2 max-h-[340px]">
+                  {liveConsole.length === 0 && liveNetwork.length === 0 ? (
+                    <div className="h-full min-h-[200px] flex flex-col items-center justify-center text-center p-4 text-xs text-[var(--text-2)]">
+                      <Terminal className="h-6 w-6 opacity-40 mb-2" />
+                      <p className="font-medium text-[var(--text)]">No events captured</p>
+                      <p className="mt-1 text-[11px]">Click a scenario or Checkout to stream diagnostics.</p>
+                    </div>
+                  ) : (
+                    <>
+                      {diagFilter !== "network" &&
+                        liveConsole.map((ev) => (
+                          <div key={ev.id} className="rounded-md border bg-[var(--surface)] p-2.5 text-[11px] animate-event-in">
+                            <div className="flex items-start justify-between gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setExpandedStackId(expandedStackId === ev.id ? null : ev.id)}
+                                className="flex items-start gap-1.5 text-left min-w-0 flex-1"
+                              >
+                                {expandedStackId === ev.id ? (
+                                  <ChevronDown className="h-3 w-3 mt-0.5 shrink-0 text-[var(--text-2)]" />
+                                ) : (
+                                  <ChevronRight className="h-3 w-3 mt-0.5 shrink-0 text-[var(--text-2)]" />
+                                )}
+                                <span className={`font-mono font-medium break-words ${ev.level === "error" ? "text-rose-400" : "text-amber-300"}`}>
+                                  {ev.name}: {ev.message}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                title="Copy error"
+                                aria-label="Copy error"
+                                onClick={() => copyText(`${ev.name}: ${ev.message}\n${ev.stack}`, ev.id)}
+                                className="text-[var(--text-2)] hover:text-[var(--text)] shrink-0"
+                              >
+                                {copiedKey === ev.id ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                              </button>
+                            </div>
+                            {expandedStackId === ev.id && (
+                              <pre className="mt-2 pt-2 border-t overflow-x-auto font-mono text-[10px] text-[var(--text-2)] whitespace-pre-wrap">
+                                {ev.stack}
+                              </pre>
+                            )}
+                          </div>
+                        ))}
+                      {diagFilter !== "errors" &&
+                        liveNetwork.map((n) => (
+                          <div key={n.id} className="rounded-md border bg-[var(--surface)] p-2.5 text-[11px] font-mono animate-event-in space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-amber-300 font-semibold">{n.method}</span>
+                              <span className={n.status >= 400 ? "text-rose-400" : "text-amber-300"}>
+                                HTTP {n.status} · {n.durationMs}ms
+                              </span>
+                            </div>
+                            <div className="text-[10px] text-[var(--text-2)] break-all">{n.url}</div>
+                          </div>
+                        ))}
+                    </>
+                  )}
+                </div>
+
+                <div className="border-t p-2.5">
+                  <a
+                    href="#dashboard"
+                    className="h-8 w-full rounded-md border bg-[var(--surface)] hover:bg-[var(--elevated)] text-xs font-medium inline-flex items-center justify-center transition-colors"
+                  >
+                    Inspect Report in Dashboard
+                  </a>
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom DevTools Dock */}
+            <div className="border-t bg-[var(--sidebar)]">
+              <div className="flex items-center gap-1 border-b px-3 text-xs overflow-x-auto">
+                {(["console", "network", "timeline", "replay"] as DockTab[]).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setDockTab(t)}
+                    className={`px-3 py-2 capitalize border-b-2 transition-colors whitespace-nowrap ${
+                      dockTab === t
+                        ? "border-violet-400 text-[var(--text)] font-medium"
+                        : "border-transparent text-[var(--text-2)] hover:text-[var(--text)]"
+                    }`}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+              <div className="p-3.5 text-xs">
+                {dockTab === "console" && (
+                  liveConsole.length === 0 ? (
+                    <span className="text-[var(--text-2)] font-mono">Console is clear.</span>
+                  ) : (
+                    <div className="font-mono text-[11px] text-rose-300">{liveConsole[0].name}: {liveConsole[0].message}</div>
+                  )
+                )}
+                {dockTab === "network" && (
+                  liveNetwork.length === 0 ? (
+                    <span className="text-[var(--text-2)] font-mono">No failed or slow requests recorded yet.</span>
+                  ) : (
+                    <div className="font-mono text-[11px] flex flex-wrap gap-3">
+                      <span className="text-amber-300">{liveNetwork[0].method}</span>
+                      <span className="text-[var(--text-2)] break-all">{liveNetwork[0].url}</span>
+                      <span className="text-rose-400">HTTP {liveNetwork[0].status}</span>
+                    </div>
+                  )
+                )}
+                {dockTab === "timeline" && (
+                  liveTimeline.length === 0 ? (
+                    <span className="text-[var(--text-2)] font-mono">Timeline empty.</span>
+                  ) : (
+                    <div className="flex flex-wrap gap-2 font-mono text-[11px]">
+                      {liveTimeline.slice(0, 6).map((ev) => (
+                        <span key={ev.id} className="inline-flex items-center gap-1 rounded border bg-[var(--surface)] px-2 py-1">
+                          <Clock className="h-3 w-3 text-violet-400" />
+                          {ev.label}
+                        </span>
+                      ))}
+                    </div>
+                  )
+                )}
+                {dockTab === "replay" && <ReplayView isSample={true} />}
+              </div>
             </div>
           </div>
         </section>
 
-        {/* Interactive Debugging Dashboard */}
-        <section id="workspace" className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-          <div className="rb-card overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-[var(--bg-2)] px-4 py-3">
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setMobileDrawer((v) => !v)}
-                  aria-label="Toggle workspace menu"
-                  className="md:hidden rounded-lg border p-2"
-                >
-                  {mobileDrawer ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-                </button>
-                <span className="font-bold text-sm">Playground Workspace</span>
-                <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
-                  Demo Mode (localStorage)
-                </span>
+        {/* COMPACT ISSUE MANAGEMENT DASHBOARD */}
+        <section id="dashboard" className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6">
+          <div className="rounded-xl border bg-[var(--surface)] overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-[var(--sidebar)] px-4 py-2.5 text-xs">
+              <div className="flex items-center gap-4">
+                <span className="font-semibold">Issue Workspace</span>
+                <div className="hidden sm:flex items-center gap-3 font-mono text-[11px] text-[var(--text-2)]">
+                  <span>{stats.total} total</span>
+                  <span className="text-amber-300">{stats.open} open</span>
+                  <span className="text-emerald-400">{stats.resolved} resolved</span>
+                  <span className="text-rose-400">{stats.errors} errors</span>
+                </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2 text-xs">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     setIssues(INITIAL_DEMO_ISSUES);
                     setSelectedId(INITIAL_DEMO_ISSUES[0].id);
-                    announce("Synthetic demo data restored.");
+                    showToast("Synthetic data restored");
                   }}
-                  className="rb-btn-secondary px-3 py-1.5"
+                  className="h-7 px-2.5 rounded border bg-[var(--bg)] text-[11px] text-[var(--text-2)] hover:text-[var(--text)]"
                 >
                   Reset Data
                 </button>
@@ -628,403 +783,256 @@ export default function App() {
                   onClick={() => {
                     if (window.confirm("Clear all local demo reports?")) {
                       setIssues([]);
-                      announce("All demo reports cleared.");
+                      showToast("Demo reports cleared");
                     }
                   }}
-                  className="rb-btn-secondary px-3 py-1.5 text-red-400 inline-flex items-center gap-1"
+                  className="h-7 px-2.5 rounded border bg-[var(--bg)] text-[11px] text-rose-400 hover:bg-rose-500/10 inline-flex items-center gap-1"
                 >
-                  <Trash2 className="h-3.5 w-3.5" /> Clear
+                  <Trash2 className="h-3 w-3" /> Clear
                 </button>
               </div>
             </div>
 
-            <div className="grid md:grid-cols-[200px_1fr] min-h-[480px]">
-              {/* Sidebar */}
-              <aside className={`${mobileDrawer ? "block" : "hidden"} md:block border-b md:border-b-0 md:border-r bg-[var(--bg-2)]/50 p-2 space-y-1`}>
-                {navButtons.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        setDashTab(item.id);
-                        setMobileDrawer(false);
-                      }}
-                      className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium min-h-[40px] ${
-                        dashTab === item.id
-                          ? "bg-violet-500/15 text-violet-300"
-                          : "text-[var(--muted)] hover:bg-[var(--card)] hover:text-[var(--text)]"
-                      }`}
-                    >
-                      <Icon className="h-4 w-4 shrink-0" />
-                      <span>{item.label}</span>
-                    </button>
-                  );
-                })}
+            <div className={`grid ${sidebarCollapsed ? "md:grid-cols-[52px_1fr]" : "md:grid-cols-[180px_1fr]"} min-h-[420px]`}>
+              {/* Thin Collapsible Sidebar */}
+              <aside className="hidden md:flex flex-col justify-between border-r bg-[var(--sidebar)] p-2">
+                <div className="space-y-1">
+                  {([
+                    { id: "issues", label: "Issues", icon: Bug },
+                    { id: "replay", label: "Session Replay", icon: Play },
+                    { id: "privacy", label: "Privacy Lab", icon: ShieldCheck },
+                  ] as const).map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        title={item.label}
+                        onClick={() => setDashView(item.id)}
+                        className={`w-full flex items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium transition-colors ${
+                          dashView === item.id
+                            ? "bg-[var(--elevated)] text-[var(--text)]"
+                            : "text-[var(--text-2)] hover:text-[var(--text)]"
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5 shrink-0" />
+                        {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSidebarCollapsed((c) => !c)}
+                  aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+                  className="h-7 w-full rounded-md text-[var(--text-2)] hover:bg-[var(--elevated)] inline-flex items-center justify-center"
+                >
+                  {sidebarCollapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronLeft className="h-3.5 w-3.5" />}
+                </button>
               </aside>
 
-              {/* Workspace Body */}
-              <div className="p-4 sm:p-6 space-y-5 overflow-x-hidden">
-                {dashTab === "overview" && (
-                  <div className="space-y-5">
-                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                      {[
-                        { label: "Reports", val: stats.total, icon: Bug, cls: "text-violet-400" },
-                        { label: "Open", val: stats.open, icon: AlertTriangle, cls: "text-amber-400" },
-                        { label: "Resolved", val: stats.resolved, icon: CheckCircle2, cls: "text-emerald-400" },
-                        { label: "Errors", val: stats.errors, icon: Terminal, cls: "text-red-400" },
-                      ].map((k) => {
-                        const Icon = k.icon;
-                        return (
-                          <div key={k.label} className="rounded-lg border bg-[var(--bg-2)] p-4">
-                            <div className="flex items-center justify-between text-xs text-[var(--muted)]">
-                              <span>{k.label}</span>
-                              <Icon className={`h-4 w-4 ${k.cls}`} />
-                            </div>
-                            <div className="mt-1.5 text-2xl font-bold tabular-nums">{k.val}</div>
-                          </div>
-                        );
-                      })}
-                    </div>
+              {/* Main Dashboard Area */}
+              <div className="p-4 space-y-4">
+                <div className="flex md:hidden gap-1 border-b pb-2 text-xs">
+                  {(["issues", "replay", "privacy"] as DashView[]).map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => setDashView(v)}
+                      className={`px-3 py-1.5 rounded-md capitalize ${
+                        dashView === v ? "bg-[var(--elevated)] text-[var(--text)] font-medium" : "text-[var(--text-2)]"
+                      }`}
+                    >
+                      {v}
+                    </button>
+                  ))}
+                </div>
 
-                    <div className="space-y-2">
-                      <h3 className="text-sm font-semibold">Recent Issues (Synthetic Demo Data)</h3>
-                      {issues.length === 0 ? (
-                        <div className="rounded-lg border p-6 text-center text-xs text-[var(--muted)]">
-                          No demo reports stored. Trigger a scenario above or click Reset Data.
+                {dashView === "issues" && (
+                  <div className="grid lg:grid-cols-[1fr_380px] gap-4">
+                    <div className="space-y-3">
+                      <div className="grid sm:grid-cols-[1fr_auto_auto] gap-2">
+                        <div className="relative">
+                          <Search className="h-3.5 w-3.5 absolute left-2.5 top-2.5 text-[var(--text-2)]" />
+                          <input
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            placeholder="Search issues..."
+                            aria-label="Search issues"
+                            className="h-8 w-full rounded-md border bg-[var(--bg)] pl-8 pr-3 text-xs"
+                          />
                         </div>
-                      ) : (
-                        <div className="divide-y rounded-lg border">
-                          {issues.slice(0, 5).map((issue) => (
-                            <button
-                              key={issue.id}
-                              type="button"
-                              onClick={() => {
-                                setSelectedId(issue.id);
-                                setDashTab("issues");
-                                setDetailTab("overview");
-                              }}
-                              className="w-full flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-left text-xs hover:bg-[var(--bg-2)]"
-                            >
-                              <span className="font-medium">{issue.title}</span>
-                              <span className="flex items-center gap-2">
-                                <span className={`rounded border px-2 py-0.5 font-semibold ${sevClass(issue.severity)}`}>
-                                  {issue.severity}
-                                </span>
-                                <span className={issue.status === "RESOLVED" ? "text-emerald-400" : "text-amber-300"}>
-                                  {issue.status}
-                                </span>
-                              </span>
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {dashTab === "issues" && (
-                  <div className="space-y-4">
-                    <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto]">
-                      <div className="relative">
-                        <Search className="h-4 w-4 absolute left-3 top-2.5 text-[var(--muted)]" />
-                        <input
-                          value={search}
-                          onChange={(e) => setSearch(e.target.value)}
-                          placeholder="Search demo issues..."
-                          aria-label="Search demo issues"
-                          className="w-full rounded-lg border bg-[var(--bg-2)] pl-9 pr-3 py-2 text-xs"
-                        />
-                      </div>
-                      <select
-                        value={statusFilter}
-                        onChange={(e) => setStatusFilter(e.target.value as "ALL" | DemoStatus)}
-                        aria-label="Filter by status"
-                        className="rounded-lg border bg-[var(--bg-2)] px-3 py-2 text-xs"
-                      >
-                        <option value="ALL">All Statuses</option>
-                        <option value="OPEN">Open</option>
-                        <option value="RESOLVED">Resolved</option>
-                      </select>
-                      <select
-                        value={sevFilter}
-                        onChange={(e) => setSevFilter(e.target.value as "ALL" | DemoSeverity)}
-                        aria-label="Filter by severity"
-                        className="rounded-lg border bg-[var(--bg-2)] px-3 py-2 text-xs"
-                      >
-                        <option value="ALL">All Severities</option>
-                        <option value="CRITICAL">Critical</option>
-                        <option value="HIGH">High</option>
-                        <option value="MEDIUM">Medium</option>
-                        <option value="LOW">Low</option>
-                      </select>
-                    </div>
-
-                    <div className="grid gap-4 lg:grid-cols-[260px_1fr]">
-                      <div className="space-y-2 max-h-[380px] overflow-y-auto">
-                        {filteredIssues.map((i) => (
-                          <button
-                            key={i.id}
-                            type="button"
-                            onClick={() => setSelectedId(i.id)}
-                            className={`w-full text-left rounded-lg border p-3 text-xs space-y-1.5 ${
-                              selectedIssue?.id === i.id
-                                ? "border-violet-500/60 bg-violet-500/10"
-                                : "bg-[var(--bg-2)]/50 hover:border-slate-500"
-                            }`}
-                          >
-                            <div className="font-semibold line-clamp-2">{i.title}</div>
-                            <div className="flex items-center justify-between text-[11px]">
-                              <span className={`rounded border px-1.5 py-0.5 ${sevClass(i.severity)}`}>{i.severity}</span>
-                              <span className={i.status === "RESOLVED" ? "text-emerald-400" : "text-amber-300"}>
-                                {i.status}
-                              </span>
-                            </div>
-                          </button>
-                        ))}
-                        {filteredIssues.length === 0 && (
-                          <div className="rounded-lg border p-4 text-xs text-[var(--muted)]">No matching issues.</div>
-                        )}
+                        <select
+                          value={statusFilter}
+                          onChange={(e) => setStatusFilter(e.target.value as "ALL" | DemoStatus)}
+                          aria-label="Filter status"
+                          className="h-8 rounded-md border bg-[var(--bg)] px-2 text-xs"
+                        >
+                          <option value="ALL">All Status</option>
+                          <option value="OPEN">Open</option>
+                          <option value="RESOLVED">Resolved</option>
+                        </select>
+                        <select
+                          value={sevFilter}
+                          onChange={(e) => setSevFilter(e.target.value as "ALL" | DemoSeverity)}
+                          aria-label="Filter severity"
+                          className="h-8 rounded-md border bg-[var(--bg)] px-2 text-xs"
+                        >
+                          <option value="ALL">All Severity</option>
+                          <option value="CRITICAL">Critical</option>
+                          <option value="HIGH">High</option>
+                          <option value="MEDIUM">Medium</option>
+                          <option value="LOW">Low</option>
+                        </select>
                       </div>
 
-                      {selectedIssue && (
-                        <div className="rounded-lg border bg-[var(--bg-2)]/40 p-4 space-y-4">
-                          <div className="flex flex-wrap items-start justify-between gap-2">
-                            <div>
-                              <h3 className="font-bold text-sm sm:text-base">{selectedIssue.title}</h3>
-                              <p className="text-[11px] text-[var(--muted)] mt-0.5">
-                                {selectedIssue.browser} • {selectedIssue.viewport}
-                              </p>
-                            </div>
-                            <div className="flex flex-wrap gap-2">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  copyText(
-                                    `## ${selectedIssue.title}\n\n${selectedIssue.description}\n\n**Severity:** ${selectedIssue.severity}\n**Status:** ${selectedIssue.status}`,
-                                    "md",
-                                  )
-                                }
-                                className="rb-btn-secondary px-2.5 py-1.5 text-xs inline-flex items-center gap-1"
-                              >
-                                {copiedKey === "md" ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Clipboard className="h-3.5 w-3.5" />}
-                                Copy MD
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => toggleResolve(selectedIssue.id)}
-                                className="rb-btn-primary px-3 py-1.5 text-xs"
-                              >
-                                {selectedIssue.status === "OPEN" ? "Resolve Issue" : "Reopen Issue"}
-                              </button>
-                            </div>
-                          </div>
-
-                          <div className="flex gap-1 overflow-x-auto border-b text-xs">
-                            {(["overview", "console", "network", "timeline", "replay", "privacy"] as DetailTab[]).map((t) => (
-                              <button
-                                key={t}
-                                type="button"
-                                onClick={() => setDetailTab(t)}
-                                className={`px-3 py-2 capitalize border-b-2 whitespace-nowrap ${
-                                  detailTab === t
-                                    ? "border-violet-500 text-violet-300 font-semibold"
-                                    : "border-transparent text-[var(--muted)]"
+                      <div className="rounded-lg border overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead className="border-b bg-[var(--sidebar)] text-[11px] text-[var(--text-2)]">
+                            <tr>
+                              <th className="px-3 py-2 font-medium">Issue</th>
+                              <th className="px-3 py-2 font-medium">Severity</th>
+                              <th className="px-3 py-2 font-medium">Status</th>
+                              <th className="px-3 py-2 font-medium hidden sm:table-cell">Env</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y">
+                            {filteredIssues.map((i) => (
+                              <tr
+                                key={i.id}
+                                onClick={() => setSelectedId(i.id)}
+                                className={`cursor-pointer transition-colors ${
+                                  selectedIssue?.id === i.id ? "bg-[var(--elevated)]" : "hover:bg-[var(--elevated)]/50"
                                 }`}
                               >
-                                {t}
-                              </button>
+                                <td className="px-3 py-2.5 font-medium">{i.title}</td>
+                                <td className="px-3 py-2.5">
+                                  <span className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${sevBadge(i.severity)}`}>
+                                    {i.severity}
+                                  </span>
+                                </td>
+                                <td className="px-3 py-2.5">
+                                  <span className={i.status === "RESOLVED" ? "text-emerald-400" : "text-amber-300"}>
+                                    {i.status}
+                                  </span>
+                                </td>
+                                <td className="px-3 py-2.5 text-[var(--text-2)] hidden sm:table-cell">
+                                  {i.browser}
+                                </td>
+                              </tr>
                             ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+
+                    {/* Side Detail Panel */}
+                    <div className="rounded-lg border bg-[var(--bg)]/70 p-4 space-y-3">
+                      {!selectedIssue ? (
+                        <p className="text-xs text-[var(--text-2)]">Select an issue to inspect diagnostics.</p>
+                      ) : (
+                        <>
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <h3 className="text-sm font-semibold">{selectedIssue.title}</h3>
+                              <p className="text-[11px] font-mono text-[var(--text-2)] mt-0.5">
+                                {selectedIssue.viewport} · {selectedIssue.consoleLogs.length} err · {selectedIssue.networkLogs.length} net
+                              </p>
+                            </div>
                           </div>
+                          <p className="text-xs text-[var(--text-2)] leading-relaxed">{selectedIssue.description}</p>
 
-                          {detailTab === "overview" && (
-                            <div className="space-y-3 text-xs">
-                              <p>{selectedIssue.description}</p>
-                              <div>
-                                <div className="font-semibold text-[var(--muted)] mb-1">Expected Behavior</div>
-                                <p>{selectedIssue.expectedBehavior}</p>
-                              </div>
-                              <div>
-                                <div className="font-semibold text-[var(--muted)] mb-1">Steps to Reproduce</div>
-                                <ol className="list-decimal list-inside space-y-1">
-                                  {selectedIssue.stepsToReproduce.map((step) => (
-                                    <li key={step}>{step}</li>
-                                  ))}
-                                </ol>
-                              </div>
+                          {selectedIssue.consoleLogs[0] && (
+                            <pre className="overflow-x-auto rounded-md border bg-[var(--surface)] p-2.5 font-mono text-[10px] text-rose-300 whitespace-pre-wrap">
+                              {selectedIssue.consoleLogs[0].stack}
+                            </pre>
+                          )}
+
+                          {selectedIssue.networkLogs[0] && (
+                            <div className="rounded-md border bg-[var(--surface)] p-2.5 font-mono text-[10px] text-[var(--text-2)] break-all">
+                              <span className="text-amber-300 font-semibold">{selectedIssue.networkLogs[0].method}</span>{" "}
+                              {selectedIssue.networkLogs[0].url} ·{" "}
+                              <span className="text-rose-400">HTTP {selectedIssue.networkLogs[0].status}</span>
                             </div>
                           )}
 
-                          {detailTab === "console" && (
-                            <div className="space-y-2 text-xs">
-                              {selectedIssue.consoleLogs.length === 0 ? (
-                                <p className="text-[var(--muted)]">No console logs attached.</p>
-                              ) : (
-                                selectedIssue.consoleLogs.map((c) => (
-                                  <div key={c.id} className="rounded border p-3 bg-[var(--card)] space-y-1">
-                                    <div className="flex justify-between font-mono text-red-400">
-                                      <span>{c.name}: {c.message}</span>
-                                      <span className="text-[var(--muted)]">{c.timestamp}</span>
-                                    </div>
-                                    <pre className="overflow-x-auto font-mono text-[11px] text-[var(--muted)] whitespace-pre-wrap">
-                                      {c.stack}
-                                    </pre>
-                                  </div>
-                                ))
-                              )}
-                            </div>
-                          )}
-
-                          {detailTab === "network" && (
-                            <div className="space-y-2 text-xs">
-                              {selectedIssue.networkLogs.length === 0 ? (
-                                <p className="text-[var(--muted)]">No failed/slow network events attached.</p>
-                              ) : (
-                                selectedIssue.networkLogs.map((n) => (
-                                  <div key={n.id} className="rounded border p-3 bg-[var(--card)] space-y-1 font-mono">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                      <span className="text-amber-300 font-bold">{n.method}</span>
-                                      <span className="break-all flex-1">{n.url}</span>
-                                      <span className="text-red-400">HTTP {n.status}</span>
-                                      <span className="text-[var(--muted)]">{n.durationMs}ms</span>
-                                    </div>
-                                    <div className="font-sans text-[11px] text-[var(--muted)]">{n.note}</div>
-                                  </div>
-                                ))
-                              )}
-                            </div>
-                          )}
-
-                          {detailTab === "timeline" && (
-                            <ul className="space-y-2 text-xs font-mono">
-                              {selectedIssue.timeline.map((ev) => (
-                                <li key={ev.id} className="flex items-center gap-2 rounded border px-3 py-2 bg-[var(--card)]">
-                                  <Clock className="h-3.5 w-3.5 text-violet-400 shrink-0" />
-                                  <span className="flex-1">{ev.label}</span>
-                                  <span className="text-[var(--muted)]">+{ev.offsetSec}s</span>
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-
-                          {detailTab === "replay" && (
-                            <ReplayView isSample={selectedIssue.isSyntheticSample} />
-                          )}
-
-                          {detailTab === "privacy" && (
-                            <div className="text-xs space-y-2">
-                              <p className="text-emerald-400 font-semibold">
-                                Privacy sanitization applied client-side before local storage.
-                              </p>
-                              <p className="text-[var(--muted)]">
-                                Tokens, passwords, Authorization headers, cookies, and blocked DOM elements are redacted by <code className="font-mono">@reprobug/privacy</code>.
-                              </p>
-                            </div>
-                          )}
-                        </div>
+                          <div className="flex flex-wrap gap-2 pt-2 border-t">
+                            <button
+                              type="button"
+                              onClick={() => toggleResolve(selectedIssue.id)}
+                              className="h-8 px-3 rounded-md bg-violet-500 hover:bg-violet-400 text-zinc-950 text-xs font-semibold transition-colors"
+                            >
+                              {selectedIssue.status === "OPEN" ? "Resolve Issue" : "Reopen Issue"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                copyText(
+                                  `## ${selectedIssue.title}\n\n${selectedIssue.description}\n\nSeverity: ${selectedIssue.severity} | Status: ${selectedIssue.status}`,
+                                  "panel-md",
+                                )
+                              }
+                              className="h-8 px-3 rounded-md border bg-[var(--surface)] text-xs font-medium inline-flex items-center gap-1"
+                            >
+                              {copiedKey === "panel-md" ? <Check className="h-3 w-3 text-emerald-400" /> : <Clipboard className="h-3 w-3" />}
+                              Copy MD
+                            </button>
+                          </div>
+                        </>
                       )}
                     </div>
                   </div>
                 )}
 
-                {dashTab === "sessions" && <ReplayView isSample={true} />}
-
-                {dashTab === "console" && (
-                  <div className="space-y-2 text-xs">
-                    {allConsoleLogs.map((c) => (
-                      <div key={c.id} className="rounded-lg border bg-[var(--bg-2)] p-3 font-mono">
-                        <div className="text-red-400 font-semibold">{c.name}: {c.message}</div>
-                        <div className="text-[11px] text-[var(--muted)] mt-1">{c.issueTitle} • {c.timestamp}</div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {dashTab === "network" && (
-                  <div className="space-y-2 text-xs font-mono">
-                    {allNetworkLogs.map((n) => (
-                      <div key={n.id} className="rounded-lg border bg-[var(--bg-2)] p-3 flex flex-wrap gap-2 items-center">
-                        <span className="text-amber-300 font-bold">{n.method}</span>
-                        <span className="break-all flex-1">{n.url}</span>
-                        <span className="text-red-400">HTTP {n.status}</span>
-                        <span className="text-[var(--muted)]">{n.durationMs}ms</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {dashTab === "privacy" && <PrivacyLab />}
+                {dashView === "replay" && <ReplayView isSample={true} />}
+                {dashView === "privacy" && <PrivacyLab />}
               </div>
             </div>
           </div>
         </section>
 
-        {/* Features & Quick Start */}
-        <section id="features" className="mx-auto max-w-6xl px-4 py-14 sm:px-6 space-y-10">
-          <div id="quickstart" className="grid gap-6 lg:grid-cols-2">
-            <div className="rb-card overflow-hidden">
-              <div className="flex items-center justify-between border-b bg-[var(--bg-2)] px-4 py-3 text-xs font-semibold">
-                <span>Quick Start (Self-Hosted)</span>
-                <button
-                  type="button"
-                  onClick={() => copyText(`${CLONE_CMD}\n${DOCKER_CMD}`, "cli")}
-                  className="inline-flex items-center gap-1 text-[var(--muted)] hover:text-[var(--text)]"
-                >
-                  {copiedKey === "cli" ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-                  {copiedKey === "cli" ? "Copied" : "Copy"}
-                </button>
-              </div>
-              <pre className="overflow-x-auto p-4 font-mono text-xs text-[var(--muted)] leading-relaxed">
-{`${CLONE_CMD}
-${DOCKER_CMD}`}
-              </pre>
+        {/* Compact Developer Quick Start */}
+        <section id="docs" className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 grid gap-4 md:grid-cols-2">
+          <div className="rounded-xl border bg-[var(--surface)] overflow-hidden">
+            <div className="flex items-center justify-between border-b bg-[var(--sidebar)] px-3.5 py-2 text-xs font-medium">
+              <span>Self-Host with Docker</span>
+              <button
+                type="button"
+                onClick={() => copyText(CLONE_SNIPPET, "clone")}
+                className="text-[var(--text-2)] hover:text-[var(--text)] inline-flex items-center gap-1 text-[11px]"
+              >
+                {copiedKey === "clone" ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                Copy
+              </button>
             </div>
-
-            <div className="rb-card overflow-hidden">
-              <div className="flex items-center justify-between border-b bg-[var(--bg-2)] px-4 py-3 text-xs font-semibold">
-                <span>JavaScript SDK (9.46 KB gzipped)</span>
-                <button
-                  type="button"
-                  onClick={() => copyText(SDK_CODE, "sdk")}
-                  className="inline-flex items-center gap-1 text-[var(--muted)] hover:text-[var(--text)]"
-                >
-                  {copiedKey === "sdk" ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-                  {copiedKey === "sdk" ? "Copied" : "Copy"}
-                </button>
-              </div>
-              <pre className="overflow-x-auto p-4 font-mono text-xs text-[var(--muted)] leading-relaxed">
-                {SDK_CODE}
-              </pre>
-            </div>
+            <pre className="overflow-x-auto p-3.5 font-mono text-xs text-[var(--text-2)] leading-relaxed">
+              {CLONE_SNIPPET}
+            </pre>
           </div>
-
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            <a
-              href="https://github.com/rjrahul91/reprobug/releases/tag/v0.1.0-alpha.0"
-              target="_blank"
-              rel="noreferrer"
-              className="rb-btn-primary px-5 py-2.5 text-sm inline-flex items-center gap-2 min-h-[44px]"
-            >
-              <Download className="h-4 w-4" /> Download Alpha Release
-            </a>
-            <a
-              href="https://github.com/rjrahul91/reprobug/blob/main/CONTRIBUTING.md"
-              target="_blank"
-              rel="noreferrer"
-              className="rb-btn-secondary px-5 py-2.5 text-sm inline-flex items-center gap-2 min-h-[44px]"
-            >
-              Contribute on GitHub
-            </a>
+          <div className="rounded-xl border bg-[var(--surface)] overflow-hidden">
+            <div className="flex items-center justify-between border-b bg-[var(--sidebar)] px-3.5 py-2 text-xs font-medium">
+              <span>SDK Initialization (9.46 KB gzipped)</span>
+              <button
+                type="button"
+                onClick={() => copyText(SDK_SNIPPET, "sdk")}
+                className="text-[var(--text-2)] hover:text-[var(--text)] inline-flex items-center gap-1 text-[11px]"
+              >
+                {copiedKey === "sdk" ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                Copy
+              </button>
+            </div>
+            <pre className="overflow-x-auto p-3.5 font-mono text-xs text-[var(--text-2)] leading-relaxed">
+              {SDK_SNIPPET}
+            </pre>
           </div>
         </section>
       </main>
 
-      <footer className="border-t py-8 px-4 text-xs text-[var(--muted)]">
-        <div className="mx-auto max-w-6xl flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <ReproBugLogo size={22} />
-            <span>Every bug has a story. • Capture. Replay. Reproduce. Resolve.</span>
+      <footer className="mt-6 border-t py-6 px-4 text-xs text-[var(--text-2)]">
+        <div className="mx-auto max-w-[1440px] flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <ReproBugLogo size={20} />
+            <span>Every bug has a story. · Browser-local synthetic demo</span>
           </div>
           <span>MIT License © 2026 RJ Rahul</span>
         </div>
