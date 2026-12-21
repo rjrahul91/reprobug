@@ -121,9 +121,16 @@ export function ReplayView({ isSample = true }: { isSample?: boolean }) {
           <div className="space-y-2.5">
             <div className="text-sm font-semibold tracking-tight">{frame.headline}</div>
             <div className="rounded-md border bg-[var(--elevated)] px-3 py-2 flex items-center justify-between gap-2 text-xs">
-              <div>
-                <div className="font-medium">Pro Hoodie</div>
-                <div className="text-[11px] text-[var(--text-2)] font-mono">$49.00 · ••••••</div>
+              <div className="flex items-center gap-2.5">
+                <img
+                  src={`${import.meta.env.BASE_URL}hoodie.jpg`}
+                  alt="Pro Hoodie thumbnail"
+                  className="h-9 w-9 rounded border object-cover bg-[#1A1A20] shrink-0"
+                />
+                <div>
+                  <div className="font-medium">Pro Hoodie</div>
+                  <div className="text-[11px] text-[var(--text-2)] font-mono">$49.00 · ••••••</div>
+                </div>
               </div>
               <span
                 className={`rounded px-2.5 py-1 text-[11px] font-medium ${

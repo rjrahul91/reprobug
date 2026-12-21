@@ -526,20 +526,14 @@ export default function App() {
                     <span className="font-mono text-[11px] text-[var(--text-2)]">Cart ({qty})</span>
                   </div>
 
-                  {/* Product Card with Original Vector Art */}
+                  {/* Product Card with Studio Product Photo */}
                   <div className="grid sm:grid-cols-[120px_1fr] gap-4 items-center rounded-lg border bg-[var(--surface)] p-4">
-                    <div className="aspect-square w-full max-w-[120px] rounded-md border bg-[var(--elevated)] flex items-center justify-center">
-                      <svg viewBox="0 0 80 80" className="h-16 w-16" fill="none" aria-label="Minimal hoodie product illustration">
-                        <path
-                          d="M24 22L32 16H48L56 22L66 36L58 42L52 33V64H28V33L22 42L14 36L24 22Z"
-                          fill="#1A1A20"
-                          stroke="#A78BFA"
-                          strokeWidth="2"
-                          strokeLinejoin="round"
-                        />
-                        <path d="M35 16V27M45 16V27" stroke="#71717A" strokeWidth="1.5" strokeLinecap="round" />
-                        <rect x="33" y="42" width="14" height="10" rx="2" stroke="#52525B" strokeWidth="1.5" />
-                      </svg>
+                    <div className="aspect-square w-full max-w-[120px] overflow-hidden rounded-md border bg-[#1A1A20]">
+                      <img
+                        src={`${import.meta.env.BASE_URL}hoodie.jpg`}
+                        alt="Heavyweight charcoal-black cotton developer hoodie"
+                        className="h-full w-full object-cover"
+                      />
                     </div>
                     <div className="space-y-2.5">
                       <div>
